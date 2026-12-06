@@ -57,7 +57,7 @@ class CastDashManifest {
   }) {
     final buf = StringBuffer()
       ..write('      <Representation')
-      ..write(' id="${item.id ?? 0}"')
+      ..write(' id="${item.id}"')
       ..write(' bandwidth="${item.bandWidth ?? 0}"');
     if (item.codecs != null) {
       buf.write(' codecs="${_escapeXml(item.codecs!)}"');

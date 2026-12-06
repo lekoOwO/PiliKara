@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 class PlayOrPauseButton extends StatefulWidget {
@@ -21,9 +21,18 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController controller;
   StreamSubscription<bool>? _playingSub;
-  StreamSubscription<PlayerStatus>? _statusSub;
 
   Player? get _player => widget.plPlayerController.videoPlayerController;
+
+  void _onStatusChanged(PlayerStatus status) {
+    if (widget.plPlayerController.isCasting) {
+      if (status.isPlaying) {
+        controller.forward();
+      } else {
+        controller.reverse();
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -51,21 +60,13 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
       });
     }
 
-    _statusSub = ctr.playerStatus.listen((status) {
-      if (ctr.isCasting) {
-        if (status.isPlaying) {
-          controller.forward();
-        } else {
-          controller.reverse();
-        }
-      }
-    });
+    ctr.addStatusLister(_onStatusChanged);
   }
 
   @override
   void dispose() {
     _playingSub?.cancel();
-    _statusSub?.cancel();
+    widget.plPlayerController.removeStatusLister(_onStatusChanged);
     controller.dispose();
     super.dispose();
   }

@@ -5,12 +5,16 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_pinned_header.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
+import 'package:PiliPlus/models_new/dynamic/dyn_topic_feed/fold_card_item.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_topic_feed/item.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_topic_top/top_details.dart';
+import 'package:PiliPlus/pages/common/fab_mixin.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:PiliPlus/pages/dynamics_create/view.dart';
 import 'package:PiliPlus/pages/dynamics_topic/controller.dart';
@@ -23,13 +27,12 @@ import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
-import 'package:waterfall_flow/waterfall_flow.dart'
-    hide SliverWaterfallFlowDelegateWithMaxCrossAxisExtent;
+import 'package:material_ui/material_ui.dart';
 
 class DynTopicPage extends StatefulWidget {
   const DynTopicPage({super.key});
@@ -38,111 +41,129 @@ class DynTopicPage extends StatefulWidget {
   State<DynTopicPage> createState() => _DynTopicPageState();
 }
 
-class _DynTopicPageState extends State<DynTopicPage> with DynMixin {
+class _DynTopicPageState extends State<DynTopicPage>
+    with DynMixin, SingleTickerProviderStateMixin, BaseFabMixin, FabMixin {
+  late EdgeInsets padding;
+  late ColorScheme colorScheme;
   final DynTopicController _controller = Get.put(
     DynTopicController(),
     tag: Utils.generateRandomString(8),
   );
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    colorScheme = ColorScheme.of(context);
+    padding = MediaQuery.viewPaddingOf(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    final padding = MediaQuery.viewPaddingOf(context);
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          if (_controller.isLogin) {
-            CreateDynPanel.onCreateDyn(
-              context,
-              topic: Pair(
-                first: int.parse(_controller.topicId),
-                second: _controller.topicName,
-              ),
-            );
-          } else {
-            SmartDialog.showToast('账号未登录');
-          }
-        },
-        icon: const Icon(CustomIcons.topic_tag, size: 20),
-        label: const Text('参与话题'),
-      ),
+    return SimpleScaffold(
       body: refreshIndicator(
         onRefresh: _controller.onRefresh,
-        child: CustomScrollView(
-          controller: _controller.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            Obx(
-              () => _buildAppBar(
-                colorScheme,
-                padding,
-                _controller.topState.value,
+        child: fabAnimWrapper(
+          child: CustomScrollView(
+            controller: _controller.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              Obx(
+                () => _buildAppBar(
+                  colorScheme,
+                  padding,
+                  _controller.topState.value,
+                ),
               ),
-            ),
-            Obx(() {
-              final allSortBy = _controller.topicSortByConf.value?.allSortBy;
-              if (allSortBy != null && allSortBy.isNotEmpty) {
-                return SliverPinnedHeader(
-                  backgroundColor: colorScheme.surface,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: 12 + padding.left,
-                      top: 6,
-                      bottom: 6,
+              Obx(() {
+                final allSortBy = _controller.topicSortByConf.value?.allSortBy;
+                if (allSortBy != null && allSortBy.isNotEmpty) {
+                  return SliverPinnedHeader(
+                    backgroundColor: colorScheme.surface,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: 12 + padding.left,
+                        top: 6,
+                        bottom: 6,
+                      ),
+                      child: Builder(
+                        builder: (context) {
+                          return ToggleButtons(
+                            fillColor: colorScheme.secondaryContainer,
+                            selectedColor: colorScheme.onSecondaryContainer,
+                            constraints: const BoxConstraints(
+                              minWidth: 54,
+                              minHeight: 24,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            borderRadius: const .all(.circular(25)),
+                            onPressed: (index) {
+                              _controller.onSort(allSortBy[index].sortBy!);
+                              (context as Element).markNeedsBuild();
+                            },
+                            isSelected: allSortBy
+                                .map((e) => e.sortBy == _controller.sortBy)
+                                .toList(),
+                            children: allSortBy.map((e) {
+                              return Text(
+                                e.sortName!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1,
+                                ),
+                                strutStyle: const StrutStyle(
+                                  height: 1,
+                                  leading: 0,
+                                  fontSize: 13,
+                                ),
+                                textScaler: TextScaler.noScaling,
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
                     ),
-                    child: Builder(
-                      builder: (context) {
-                        return ToggleButtons(
-                          fillColor: colorScheme.secondaryContainer,
-                          selectedColor: colorScheme.onSecondaryContainer,
-                          constraints: const BoxConstraints(
-                            minWidth: 54,
-                            minHeight: 24,
-                          ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          borderRadius: const .all(.circular(25)),
-                          onPressed: (index) {
-                            _controller.onSort(allSortBy[index].sortBy!);
-                            (context as Element).markNeedsBuild();
-                          },
-                          isSelected: allSortBy
-                              .map((e) => e.sortBy == _controller.sortBy)
-                              .toList(),
-                          children: allSortBy.map((e) {
-                            return Text(
-                              e.sortName!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                height: 1,
-                              ),
-                              strutStyle: const StrutStyle(
-                                height: 1,
-                                leading: 0,
-                                fontSize: 13,
-                              ),
-                              textScaler: TextScaler.noScaling,
-                            );
-                          }).toList(),
-                        );
-                      },
-                    ),
+                  );
+                }
+                return const SliverToBoxAdapter();
+              }),
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  left: padding.left,
+                  right: padding.right,
+                  bottom: padding.bottom + 100,
+                ),
+                sliver: buildPage(
+                  Obx(() => _buildBody(_controller.loadingState.value)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      fab: SlideTransition(
+        position: fabAnimation,
+        child: Padding(
+          padding: .only(
+            right: kFloatingActionButtonMargin + padding.right,
+            bottom: kFloatingActionButtonMargin + padding.bottom,
+          ),
+          child: FloatingActionButton.extended(
+            onPressed: () {
+              if (_controller.isLogin) {
+                CreateDynPanel.onCreateDyn(
+                  context,
+                  topic: Pair(
+                    first: int.parse(_controller.topicId),
+                    second: _controller.topicName,
                   ),
                 );
+              } else {
+                SmartDialog.showToast('账号未登录');
               }
-              return const SliverToBoxAdapter();
-            }),
-            SliverPadding(
-              padding: EdgeInsets.only(
-                left: padding.left,
-                right: padding.right,
-                bottom: padding.bottom + 100,
-              ),
-              sliver: buildPage(
-                Obx(() => _buildBody(_controller.loadingState.value)),
-              ),
-            ),
-          ],
+            },
+            icon: const Icon(CustomIcons.topic_tag, size: 20),
+            label: const Text('参与话题'),
+          ),
         ),
       ),
     );
@@ -220,7 +241,7 @@ class _DynTopicPageState extends State<DynTopicPage> with DynMixin {
                 ),
               ),
               const SizedBox(height: 6),
-              SelectableText(
+              SelectionText(
                 response.topicItem!.description!,
                 style: TextStyle(color: colorScheme.onSurfaceVariant),
               ),
@@ -339,36 +360,17 @@ class _DynTopicPageState extends State<DynTopicPage> with DynMixin {
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? GlobalData().dynamicsWaterfallFlow
-                  ? SliverWaterfallFlow(
+                  ? SliverMasonryGrid(
+                      crossAxisSpacing: 4,
                       gridDelegate: dynGridDelegate,
                       delegate: SliverChildBuilderDelegate(
-                        (_, index) {
-                          if (index == response.length - 1) {
-                            _controller.onLoadMore();
-                          }
-
-                          final item = response[index];
-                          if (item.dynamicCardItem != null) {
-                            return DynamicPanel(item: item.dynamicCardItem!);
-                          }
-
-                          return Text(item.topicType ?? 'err');
-                        },
+                        (context, index) => _itemBuilder(response, index),
                         childCount: response.length,
                       ),
                     )
                   : SliverList.builder(
-                      itemBuilder: (context, index) {
-                        if (index == response.length - 1) {
-                          _controller.onLoadMore();
-                        }
-                        final item = response[index];
-                        if (item.dynamicCardItem != null) {
-                          return DynamicPanel(item: item.dynamicCardItem!);
-                        } else {
-                          return Text(item.topicType ?? 'err');
-                        }
-                      },
+                      itemBuilder: (context, index) =>
+                          _itemBuilder(response, index),
                       itemCount: response.length,
                     )
             : HttpError(onReload: _controller.onReload),
@@ -377,5 +379,46 @@ class _DynTopicPageState extends State<DynTopicPage> with DynMixin {
         onReload: _controller.onReload,
       ),
     };
+  }
+
+  Widget _itemBuilder(List<TopicCardItem> list, int index) {
+    if (index == list.length - 1) {
+      _controller.onLoadMore();
+    }
+
+    final item = list[index];
+
+    if (item.dynamicCardItem case final dynamicCardItem?) {
+      return DynamicPanel(item: dynamicCardItem);
+    }
+
+    if (item.foldCardItem case final foldCardItem?) {
+      return _buildFoldItem(foldCardItem);
+    }
+
+    return Text(item.topicType ?? 'err');
+  }
+
+  Widget _buildFoldItem(FoldCardItem item) {
+    return Padding(
+      padding: const .only(top: 12),
+      child: Material(
+        color: colorScheme.outline.withValues(alpha: .05),
+        child: InkWell(
+          onTap: _controller.topicFold,
+          child: Padding(
+            padding: const .symmetric(vertical: 10),
+            child: Row(
+              mainAxisSize: .min,
+              mainAxisAlignment: .center,
+              children: [
+                Text(item.foldDesc!),
+                const Icon(Icons.keyboard_arrow_right, size: 22),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

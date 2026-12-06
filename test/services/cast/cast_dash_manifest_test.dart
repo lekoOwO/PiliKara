@@ -1,5 +1,4 @@
-import 'package:PiliPlus/models/common/video/audio_quality.dart';
-import 'package:PiliPlus/models/common/video/video_quality.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/services/cast/cast_dash_manifest.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,17 +22,18 @@ VideoItem _videoSegment() {
 }
 
 AudioItem _audioSegment() {
-  return AudioItem()
-    ..id = 30280
-    ..baseUrl = 'https://example.com/audio/30280.m4s'
-    ..bandWidth = 128000
-    ..mimeType = 'audio/mp4'
-    ..codecs = 'mp4a.40.2'
-    ..segmentBase = {
+  return AudioItem(
+    id: 30280,
+    baseUrl: 'https://example.com/audio/30280.m4s',
+    bandWidth: 128000,
+    mimeType: 'audio/mp4',
+    codecs: 'mp4a.40.2',
+    segmentBase: {
       'Initialization': '0-499',
       'indexRange': '500-1999',
-    }
-    ..quality = AudioQuality.fromCode(30280).desc;
+    },
+    quality: AudioQuality.fromCode(30280).desc,
+  );
 }
 
 void main() {
@@ -191,13 +191,14 @@ void main() {
         codecs: 'avc1.64001F',
         quality: VideoQuality.fromCode(64),
       );
-      final audio = AudioItem()
-        ..id = 30280
-        ..baseUrl = 'https://example.com/audio/30280.m4s'
-        ..bandWidth = 128000
-        ..mimeType = 'audio/mp4'
-        ..codecs = 'mp4a.40.2'
-        ..quality = AudioQuality.fromCode(30280).desc;
+      final audio = AudioItem(
+        id: 30280,
+        baseUrl: 'https://example.com/audio/30280.m4s',
+        bandWidth: 128000,
+        mimeType: 'audio/mp4',
+        codecs: 'mp4a.40.2',
+        quality: AudioQuality.fromCode(30280).desc,
+      );
 
       final xml = CastDashManifest.build(
         video: video,

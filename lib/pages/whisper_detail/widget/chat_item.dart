@@ -4,16 +4,17 @@ import 'dart:math' as math;
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
+import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/grpc/bilibili/im/interfaces/v1.pb.dart'
     show EmotionInfo;
 import 'package:PiliPlus/grpc/bilibili/im/type.pb.dart' show Msg, MsgType;
 import 'package:PiliPlus/http/search.dart';
-import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
-import 'package:PiliPlus/models/common/image_type.dart';
+import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -21,10 +22,9 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ChatItem extends StatelessWidget {
   static MsgType msgTypeFromValue(int value) {
@@ -64,7 +64,7 @@ class ChatItem extends StatelessWidget {
     late final ThemeData theme = Theme.of(context);
     late final Color textColor = isOwner
         ? theme.colorScheme.onSecondaryContainer
-        : theme.colorScheme.onSurfaceVariant;
+        : theme.colorScheme.onSurface;
     late final dynamic content = jsonDecode(item.content);
 
     Widget child = messageContent(
@@ -200,44 +200,45 @@ class ChatItem extends StatelessWidget {
 
   Widget msgTypeCommonShareCard_14(dynamic content, Color textColor) {
     if (content['source'] == '直播') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: () {
-              dynamic roomId = content['sourceID'];
-              if (roomId is String) {
-                roomId = int.parse(roomId);
-              }
-              PageUtils.toLiveRoom(roomId);
-            },
-            child: NetworkImgLayer(
+      return GestureDetector(
+        behavior: .opaque,
+        onTap: () {
+          dynamic roomId = content['sourceID'];
+          if (roomId is String) {
+            roomId = int.parse(roomId);
+          }
+          PageUtils.toLiveRoom(roomId);
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            NetworkImgLayer(
               width: 220,
               height: 123.75,
               src: content['cover'],
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            content['title'] ?? "",
-            style: TextStyle(
-              letterSpacing: 0.6,
-              height: 1.5,
-              color: textColor,
-              fontWeight: FontWeight.bold,
+            const SizedBox(height: 6),
+            Text(
+              content['title'] ?? "",
+              style: TextStyle(
+                letterSpacing: 0.6,
+                height: 1.5,
+                color: textColor,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            '${content['author']} · 直播',
-            style: TextStyle(
-              letterSpacing: 0.6,
-              height: 1.5,
-              color: textColor.withValues(alpha: 0.6),
-              fontSize: 12,
+            const SizedBox(height: 1),
+            Text(
+              '${content['author']} · 直播',
+              style: TextStyle(
+                letterSpacing: 0.6,
+                height: 1.5,
+                color: textColor.withValues(alpha: 0.6),
+                fontSize: 12,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     } else {
       return def(textColor);
@@ -246,41 +247,43 @@ class ChatItem extends StatelessWidget {
 
   Widget msgTypeArticleCard_12(dynamic content, Color textColor) {
     return GestureDetector(
-      onTap: () => Get.toNamed(
-        '/articlePage',
-        parameters: {
-          'id': '${content['rid']}',
-          'type': "read",
-        },
+      behavior: .opaque,
+      onTap: () => ArticlePage.toArticlePage(
+        id: content['rid'].toString(),
+        type: .read,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              for (final i in content['image_urls'])
-                NetworkImgLayer(
-                  width: 130,
-                  height: 73.125,
-                  src: i,
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SelectableText(
-            content['title'] ?? "",
-            style: TextStyle(
-              letterSpacing: 0.6,
-              height: 1.5,
-              color: textColor,
-              fontWeight: FontWeight.bold,
+          if (content['image_urls'] case final List urls
+              when urls.isNotEmpty) ...[
+            Row(
+              children: [
+                for (final url in urls)
+                  NetworkImgLayer(
+                    width: 130,
+                    height: 73.125,
+                    src: url,
+                  ),
+              ],
             ),
-          ),
-          if (content['summary'] != null && content['summary'] != '') ...[
+            const SizedBox(height: 6),
+          ],
+          if (content['title'] case final String title when title.isNotEmpty)
+            Text(
+              title,
+              style: TextStyle(
+                letterSpacing: 0.6,
+                height: 1.5,
+                color: textColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          if (content['summary'] case final String summary
+              when summary.isNotEmpty) ...[
             const SizedBox(height: 1),
-            SelectableText(
-              scrollPhysics: const NeverScrollableScrollPhysics(),
-              content['summary'],
+            Text(
+              summary,
               style: TextStyle(
                 letterSpacing: 0.6,
                 height: 1.5,
@@ -338,6 +341,7 @@ class ChatItem extends StatelessWidget {
                           cid: cid,
                           cover: i['cover_url'],
                           dimension: res!.dimension,
+                          // title: res.title,
                         );
                       }
                     } catch (err) {
@@ -409,7 +413,6 @@ class ChatItem extends StatelessWidget {
 
     return Center(
       child: Container(
-        clipBehavior: Clip.hardEdge,
         constraints: const BoxConstraints(maxWidth: 400.0),
         decoration: BoxDecoration(
           borderRadius: Style.mdRadius,
@@ -423,9 +426,7 @@ class ChatItem extends StatelessWidget {
                 try {
                   SmartDialog.showLoading();
                   final bvid = content["bvid"];
-                  final res = await SearchHttp.ab2cWithDimension(
-                    bvid: bvid,
-                  );
+                  final res = await SearchHttp.ab2cWithDimension(bvid: bvid);
                   final cid = res?.cid;
                   SmartDialog.dismiss();
                   if (cid != null) {
@@ -434,6 +435,7 @@ class ChatItem extends StatelessWidget {
                       cid: cid,
                       cover: content['cover'],
                       dimension: res!.dimension,
+                      // title: res.title,
                     );
                   }
                 } catch (err) {
@@ -448,15 +450,15 @@ class ChatItem extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: [
                       NetworkImgLayer(
-                        type: ImageType.emote,
                         width: constrains.maxWidth,
                         height: constrains.maxWidth / Style.aspectRatio16x9,
                         src: content['cover'],
+                        borderRadius: const .vertical(top: Style.imgRadius),
                       ),
                       PBadge(
                         left: 6,
                         bottom: 6,
-                        type: PBadgeType.gray,
+                        type: .gray,
                         text: content['times'] == 0
                             ? '--:--'
                             : DurationUtils.formatDuration(content['times']),
@@ -537,6 +539,7 @@ class ChatItem extends StatelessWidget {
               cid: cid,
               cover: content['thumb'],
               dimension: res!.dimension,
+              // title: res.title,
             );
           }
         };
@@ -545,12 +548,9 @@ class ChatItem extends StatelessWidget {
       // article
       case 6:
         type = '专栏';
-        onTap = () => Get.toNamed(
-          '/articlePage',
-          parameters: {
-            'id': '${content['id']}',
-            'type': 'read',
-          },
+        onTap = () => ArticlePage.toArticlePage(
+          id: content['id'].toString(),
+          type: .read,
         );
         break;
 
@@ -570,32 +570,20 @@ class ChatItem extends StatelessWidget {
           'unsupported source type: ${content['source']}',
         );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GestureDetector(
-          onTap: onTap,
-          child: NetworkImgLayer(
+    return GestureDetector(
+      onTap: onTap,
+      behavior: .opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NetworkImgLayer(
             width: 220,
             height: 123.75,
             src: content['thumb'],
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          content['title'] ?? "",
-          style: TextStyle(
-            letterSpacing: 0.6,
-            height: 1.5,
-            color: textColor,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        if (content['source'] == 6 &&
-            (content['headline'] as String?)?.isNotEmpty == true) ...[
-          const SizedBox(height: 1),
+          const SizedBox(height: 6),
           Text(
-            content['headline'],
+            content['title'] ?? "",
             style: TextStyle(
               letterSpacing: 0.6,
               height: 1.5,
@@ -603,20 +591,33 @@ class ChatItem extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-        if (content['author'] != null) ...[
-          const SizedBox(height: 1),
-          Text(
-            '${content['author']}${type != null ? ' · $type' : ''}',
-            style: TextStyle(
-              letterSpacing: 0.6,
-              height: 1.5,
-              color: textColor.withValues(alpha: 0.6),
-              fontSize: 12,
+          if (content['source'] == 6 &&
+              (content['headline'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 1),
+            Text(
+              content['headline'],
+              style: TextStyle(
+                letterSpacing: 0.6,
+                height: 1.5,
+                color: textColor,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
+          ],
+          if (content['author'] != null) ...[
+            const SizedBox(height: 1),
+            Text(
+              '${content['author']}${type != null ? ' · $type' : ''}',
+              style: TextStyle(
+                letterSpacing: 0.6,
+                height: 1.5,
+                color: textColor.withValues(alpha: 0.6),
+                fontSize: 12,
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -685,13 +686,21 @@ class ChatItem extends StatelessWidget {
           final emoji = emojiMap[matchStr];
           if (emoji != null) {
             final size = emoji['size'];
+            final url = emoji['url'];
             children.add(
               WidgetSpan(
-                child: NetworkImgLayer(
-                  width: size,
-                  height: size,
-                  src: emoji['url'],
-                  type: ImageType.emote,
+                rawText: matchStr,
+                child: emoteTooltipBuilder(
+                  url: url,
+                  emote: matchStr,
+                  triggerMode: .tap,
+                  colorScheme: theme.colorScheme,
+                  child: NetworkImgLayer(
+                    width: size,
+                    height: size,
+                    src: url,
+                    type: .emote,
+                  ),
                 ),
               ),
             );
@@ -715,7 +724,7 @@ class ChatItem extends StatelessWidget {
         return '';
       },
     );
-    return SelectableText.rich(TextSpan(children: children));
+    return SelectionText.rich(TextSpan(children: children));
   }
 
   Widget msgTypeNotifyMsg_10(ThemeData theme, content) {
@@ -749,7 +758,7 @@ class ChatItem extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SelectableText(
+            Text(
               content['title'],
               style: theme.textTheme.titleMedium!.copyWith(
                 fontWeight: FontWeight.bold,
@@ -757,7 +766,7 @@ class ChatItem extends StatelessWidget {
             ),
             Divider(color: theme.colorScheme.primary.withValues(alpha: 0.05)),
             if ((content['text'] as String?)?.isNotEmpty == true)
-              SelectableText(content['text']),
+              Text(content['text']),
             if (modules != null && modules.isNotEmpty) ...[
               const SizedBox(height: 4),
               ...modules.map(
@@ -795,6 +804,7 @@ class ChatItem extends StatelessWidget {
           borderRadius: Style.mdRadius,
           child: CachedNetworkImage(
             width: maxWidth,
+            gaplessPlayback: true,
             memCacheWidth: maxWidth.cacheSize(context),
             imageUrl: ImageUtils.thumbnailUrl(content['pic_url']),
             placeholder: (_, _) => const SizedBox.shrink(),

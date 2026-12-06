@@ -62,13 +62,9 @@ class CastDashTrackSelector {
     List<VideoItem> candidates, {
     required int targetQn,
   }) {
-    final exact = candidates.where((v) => (v.id ?? 0) == targetQn).toList();
-    final below = candidates
-        .where((v) => (v.id ?? 0) < targetQn)
-        .toList();
-    final above = candidates
-        .where((v) => (v.id ?? 0) > targetQn)
-        .toList();
+    final exact = candidates.where((v) => v.id == targetQn).toList();
+    final below = candidates.where((v) => v.id < targetQn).toList();
+    final above = candidates.where((v) => v.id > targetQn).toList();
 
     _sortByQuality(exact, ascending: true);
     _sortByQuality(below, ascending: false);
@@ -79,8 +75,8 @@ class CastDashTrackSelector {
 
   static void _sortByQuality(List<VideoItem> tier, {required bool ascending}) {
     tier.sort((a, b) {
-      final aQn = a.id ?? 0;
-      final bQn = b.id ?? 0;
+      final aQn = a.id;
+      final bQn = b.id;
       final qnCmp = ascending ? aQn.compareTo(bQn) : bQn.compareTo(aQn);
       if (qnCmp != 0) return qnCmp;
       final aBw = a.bandWidth;

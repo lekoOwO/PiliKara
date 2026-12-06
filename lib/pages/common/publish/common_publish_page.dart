@@ -3,38 +3,37 @@ import 'dart:io';
 import 'dart:math' show max;
 
 import 'package:PiliPlus/models/common/publish_panel_type.dart';
-import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:chat_bottom_container/chat_bottom_container.dart';
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract class CommonPublishPage<T> extends StatefulWidget {
   const CommonPublishPage({
     super.key,
     this.initialValue,
-    this.imageLengthLimit,
+    this.imageLengthLimit = 9,
     this.onSave,
     this.autofocus = true,
+    this.panelType = .none,
   });
 
   final String? initialValue;
-  final int? imageLengthLimit;
+  final int imageLengthLimit;
   final ValueChanged<T>? onSave;
   final bool autofocus;
+  final PanelType panelType;
 }
 
 abstract class CommonPublishPageState<T extends CommonPublishPage>
     extends State<T>
     with WidgetsBindingObserver {
+  late bool _paused = false;
   late final FocusNode focusNode;
-  late final controller = ChatBottomPanelContainerController<PanelType>(
-    uiScale: Pref.uiScale,
-  );
+  late final ChatBottomPanelContainerController<PanelType> controller;
   TextEditingController get editController;
 
-  final Rx<PanelType> panelType = PanelType.none.obs;
-  late final RxBool readOnly = false.obs;
+  late final Rx<PanelType> panelType;
   late final RxBool enablePublish = false.obs;
 
   bool isPublishing = false;
@@ -42,24 +41,42 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
   bool hasPub = false;
   void initPubState();
 
+  bool get handleKeyboard => Platform.isAndroid && widget.autofocus;
+
+  late ThemeData theme;
+
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) {
-      WidgetsBinding.instance.addObserver(this);
-    }
+    final panelType = widget.panelType;
+    this.panelType = Rx(panelType);
+    controller = ChatBottomPanelContainerController<PanelType>(
+      data: panelType,
+      uiScale: Pref.uiScale,
+      currentPanelType: panelType == .none ? .none : .other,
+    );
 
     focusNode = FocusNode();
+
+    if (handleKeyboard) {
+      WidgetsBinding.instance.addObserver(this);
+    }
 
     initPubState();
 
     if (widget.autofocus) {
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) {
-          focusNode.requestFocus();
-        }
-      });
+      _requestFocus(duration: const Duration(milliseconds: 300));
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    initTheme();
+  }
+
+  void initTheme() {
+    theme = Theme.of(context);
   }
 
   @override
@@ -69,35 +86,41 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
     }
     focusNode.dispose();
     editController.dispose();
-    if (Platform.isAndroid) {
+    if (handleKeyboard) {
       WidgetsBinding.instance.removeObserver(this);
     }
     super.dispose();
   }
 
-  void _requestFocus() {
-    Future.delayed(const Duration(microseconds: 200), focusNode.requestFocus);
+  void _safeRequestFocus() {
+    if (mounted) {
+      focusNode.requestFocus();
+    }
+  }
+
+  void _requestFocus({Duration duration = const Duration(microseconds: 200)}) {
+    Timer(duration, _safeRequestFocus);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      if (mounted &&
-          widget.autofocus &&
-          (panelType.value == PanelType.keyboard ||
-              panelType.value == PanelType.none)) {
-        controller.restoreChatPanel();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (focusNode.hasFocus) {
-            focusNode.unfocus();
-            _requestFocus();
-          } else {
-            _requestFocus();
-          }
-        });
+    if (state == .resumed) {
+      if (_paused) {
+        _paused = false;
+        final panelType = this.panelType.value;
+        if (panelType == .keyboard || panelType == .none) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (focusNode.hasFocus) {
+              focusNode.unfocus();
+              _requestFocus();
+            } else {
+              _requestFocus();
+            }
+          });
+        }
       }
-    } else if (state == AppLifecycleState.paused) {
-      controller.keepChatPanel();
+    } else if (state == .paused) {
+      _paused = true;
       if (focusNode.hasFocus) {
         focusNode.unfocus();
       }
@@ -105,64 +128,20 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
   }
 
   void updatePanelType(PanelType type) {
-    final isSwitchToKeyboard = PanelType.keyboard == type;
-    bool isUpdated = false;
-    switch (type) {
-      case PanelType.keyboard:
-        updateInputView(isReadOnly: false);
-        break;
-      case PanelType.emoji || PanelType.more:
-        isUpdated = updateInputView(isReadOnly: true);
-        break;
-      default:
-        break;
-    }
-
-    void updatePanelTypeFunc() {
-      controller.updatePanelType(
-        isSwitchToKeyboard
-            ? ChatBottomPanelType.keyboard
-            : ChatBottomPanelType.other,
-        data: type,
-        forceHandleFocus: isSwitchToKeyboard
-            ? ChatBottomHandleFocus.requestFocus
-            : ChatBottomHandleFocus.unfocus,
-      );
-    }
-
-    if (isUpdated) {
-      // Waiting for the input view to update.
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        updatePanelTypeFunc();
-      });
-    } else {
-      updatePanelTypeFunc();
-    }
+    controller.updatePanelType(
+      type == .keyboard ? .keyboard : .other,
+      data: type,
+    );
   }
 
-  Future<void> hidePanel([_]) async {
-    if (focusNode.hasFocus) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      if (!mounted) return;
-      focusNode.unfocus();
-    }
-    updateInputView(isReadOnly: false);
+  void hidePanel([_]) {
+    if (focusNode.hasFocus) focusNode.unfocus();
     if (ChatBottomPanelType.none == controller.currentPanelType) return;
     controller.updatePanelType(ChatBottomPanelType.none);
   }
 
-  bool updateInputView({
-    required bool isReadOnly,
-  }) {
-    if (readOnly.value != isReadOnly) {
-      readOnly.value = isReadOnly;
-      return true;
-    }
-    return false;
-  }
-
   Widget buildEmojiPickerPanel() {
-    double height = context.isTablet ? 300 : 170;
+    double height = MediaQuery.isTabletOf(context) ? 300 : 170;
     final keyboardHeight = controller.keyboardHeight;
     if (keyboardHeight != 0) {
       height = max(height, keyboardHeight);
@@ -173,38 +152,39 @@ abstract class CommonPublishPageState<T extends CommonPublishPage>
     );
   }
 
-  Widget buildMorePanel(ThemeData theme) => throw UnimplementedError();
+  Widget buildMorePanel() => throw UnimplementedError();
 
-  Widget buildPanelContainer(ThemeData theme, [Color? panelBgColor]) {
+  Widget _buildPanel(PanelType? type) {
+    if (type == null) return const SizedBox.shrink();
+    switch (type) {
+      case .emoji:
+        return buildEmojiPickerPanel();
+      case .more:
+        return buildMorePanel();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  void _onPanelTypeChange(ChatBottomPanelType panelType, PanelType? data) {
+    switch (panelType) {
+      case .none:
+        this.panelType.value = .none;
+      case .keyboard:
+        this.panelType.value = .keyboard;
+      case .other:
+        if (data == null) return;
+        this.panelType.value = data;
+    }
+  }
+
+  Widget buildPanelContainer([Color? panelBgColor]) {
     return ChatBottomPanelContainer<PanelType>(
       controller: controller,
       inputFocusNode: focusNode,
-      otherPanelWidget: (type) {
-        if (type == null) return const SizedBox.shrink();
-        switch (type) {
-          case PanelType.emoji:
-            return buildEmojiPickerPanel();
-          case PanelType.more:
-            return buildMorePanel(theme);
-          default:
-            return const SizedBox.shrink();
-        }
-      },
-      onPanelTypeChange: (panelType, data) {
-        switch (panelType) {
-          case ChatBottomPanelType.none:
-            this.panelType.value = PanelType.none;
-            break;
-          case ChatBottomPanelType.keyboard:
-            this.panelType.value = PanelType.keyboard;
-            break;
-          case ChatBottomPanelType.other:
-            if (data == null) return;
-            this.panelType.value = data;
-            break;
-        }
-      },
-      panelBgColor: panelBgColor ?? Theme.of(context).colorScheme.surface,
+      otherPanelWidget: _buildPanel,
+      onPanelTypeChange: _onPanelTypeChange,
+      panelBgColor: panelBgColor ?? theme.colorScheme.surface,
     );
   }
 

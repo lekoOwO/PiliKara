@@ -1,5 +1,4 @@
-import 'package:PiliPlus/models/common/video/audio_quality.dart';
-import 'package:PiliPlus/models/common/video/video_quality.dart';
+import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/services/cast/cast_dash_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,13 +29,14 @@ AudioItem _audio({
   int bandwidth = 128000,
   String mimeType = 'audio/mp4',
 }) {
-  return AudioItem()
-    ..id = id
-    ..baseUrl = 'https://example.com/audio/$id.m4s'
-    ..bandWidth = bandwidth
-    ..mimeType = mimeType
-    ..codecs = codecs
-    ..quality = AudioQuality.fromCode(id).desc;
+  return AudioItem(
+    id: id,
+    baseUrl: 'https://example.com/audio/$id.m4s',
+    bandWidth: bandwidth,
+    mimeType: mimeType,
+    codecs: codecs,
+    quality: AudioQuality.fromCode(id).desc,
+  );
 }
 
 void main() {

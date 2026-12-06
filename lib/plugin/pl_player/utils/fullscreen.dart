@@ -1,43 +1,31 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:flutter/services.dart'
-    show
-        SystemChrome,
-        MethodChannel,
-        SystemUiOverlay,
-        DeviceOrientation,
-        SystemUiMode;
+    show SystemChrome, SystemUiOverlay, DeviceOrientation;
 
 bool _isDesktopFullScreen = false;
 
-@pragma('vm:notify-debugger-on-exception')
-Future<void> enterDesktopFullScreen({bool inAppFullScreen = false}) async {
+void enterDesktopFullScreen({bool inAppFullScreen = false}) {
   if (!inAppFullScreen && !_isDesktopFullScreen) {
-    _isDesktopFullScreen = true;
-    try {
-      await const MethodChannel(
-        'com.alexmercerind/media_kit_video',
-      ).invokeMethod('Utils.EnterNativeFullscreen');
-    } catch (_) {}
+    WindowController.instance.window?.isFullScreen = _isDesktopFullScreen =
+        true;
   }
 }
 
-@pragma('vm:notify-debugger-on-exception')
-Future<void> exitDesktopFullScreen() async {
+void exitDesktopFullScreen() {
   if (_isDesktopFullScreen) {
-    _isDesktopFullScreen = false;
-    try {
-      await const MethodChannel(
-        'com.alexmercerind/media_kit_video',
-      ).invokeMethod('Utils.ExitNativeFullscreen');
-    } catch (_) {}
+    WindowController.instance.window?.isFullScreen = _isDesktopFullScreen =
+        false;
   }
 }
 
 List<DeviceOrientation>? _lastOrientation;
 Future<void>? _setPreferredOrientations(List<DeviceOrientation> orientations) {
+  if (DeviceUtils.isChromeOS) return null;
+
   if (_lastOrientation == orientations) {
     return null;
   }
@@ -74,7 +62,7 @@ Future<void>? hideSystemBar() {
     return null;
   }
   _showSystemBar = false;
-  return setEnabledSystemUIMode(.immersiveSticky);
+  return SystemChrome.setEnabledSystemUIMode(.immersiveSticky);
 }
 
 //退出全屏显示
@@ -83,35 +71,8 @@ Future<void>? showSystemBar() {
     return null;
   }
   _showSystemBar = true;
-  return setEnabledSystemUIMode(
+  return SystemChrome.setEnabledSystemUIMode(
     Platform.isAndroid && DeviceUtils.sdkInt < 29 ? .manual : .edgeToEdge,
     overlays: SystemUiOverlay.values,
   );
 }
-
-// TODO: remove
-// https://github.com/flutter/flutter/issues/186723
-Future<void> setEnabledSystemUIMode(
-  SystemUiMode mode, {
-  List<SystemUiOverlay>? overlays,
-}) {
-  if (!Platform.isAndroid) {
-    return SystemChrome.setEnabledSystemUIMode(mode, overlays: overlays);
-  }
-  if (mode != SystemUiMode.manual) {
-    return const MethodChannel('PiliPlus').invokeMethod(
-      'SystemChrome.setEnabledSystemUIMode',
-      {'arguments': mode.toString()},
-    );
-  } else {
-    assert(mode == SystemUiMode.manual && overlays != null);
-    return const MethodChannel('PiliPlus').invokeMethod(
-      'SystemChrome.setEnabledSystemUIOverlays',
-      {'arguments': _stringify(overlays!)},
-    );
-  }
-}
-
-List<String> _stringify(List<dynamic> list) => <String>[
-  for (final dynamic item in list) item.toString(),
-];

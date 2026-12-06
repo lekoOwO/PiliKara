@@ -1,19 +1,24 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
-import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/services/cast/cast_media_payload.dart';
 import 'package:PiliPlus/services/cast/cast_remote_state.dart';
 import 'package:PiliPlus/services/cast/google_cast_service.dart';
 import 'package:PiliPlus/services/cast/receiver_device_order.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/dlna_utils.dart';
+import 'package:PiliPlus/utils/permission_handler.dart';
 import 'package:dlna_dart/dlna.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DLNAPage extends StatefulWidget {
   const DLNAPage({super.key});
@@ -41,6 +46,8 @@ class _DLNAPageState extends State<DLNAPage> {
   StreamSubscription<CastRemoteState>? _castStateSub;
   bool _isSearching = false;
   bool _isGoogleCastSearching = false;
+  PermissionStatus? _permissionStatus;
+  String? _searchError;
   DLNADevice? _lastDevice = _activeDlnaDevice;
   String? _lastDeviceKey = _activeDlnaDeviceKey;
   String? _lastGoogleCastDeviceId;
@@ -86,25 +93,40 @@ class _DLNAPageState extends State<DLNAPage> {
   Future<void> _onSearch({bool isInit = false}) async {
     if (_isSearching) return;
     _isSearching = true;
+    _permissionStatus = null;
+    _searchError = null;
     if (!isInit && mounted) {
       _deviceList.clear();
       setState(() {});
     }
-    final deviceManager = await _searcher.start();
-    if (!mounted) {
-      return;
-    }
-    _timer = Timer(const Duration(seconds: 20), _searcher.stop);
-    await for (final deviceList in deviceManager.devices.stream) {
-      if (mounted) {
-        _deviceList.addAll(deviceList);
-        setState(() {});
+    try {
+      // PiliPlus targets API 37; older systems do not require this permission.
+      if (Platform.isAndroid && DeviceUtils.sdkInt >= 37) {
+        final status = await Permission.accessLocalNetwork.request();
+        if (!mounted) return;
+        _permissionStatus = status;
+        if (!status.isGranted) return;
       }
-    }
-    if (mounted) {
-      setState(() {
-        _isSearching = false;
-      });
+      final deviceManager = await _searcher.start();
+      if (!mounted) return;
+      _timer = Timer(const Duration(seconds: 20), _searcher.stop);
+      await for (final deviceList in deviceManager.devices.stream) {
+        if (mounted) {
+          _deviceList.addAll(deviceList);
+          setState(() {});
+        }
+      }
+    } catch (_) {
+      _searchError = '搜索设备失败，请检查网络后重试';
+    } finally {
+      _timer?.cancel();
+      _timer = null;
+      _searcher.stop();
+      if (mounted) {
+        setState(() {
+          _isSearching = false;
+        });
+      }
     }
   }
 
@@ -125,8 +147,7 @@ class _DLNAPageState extends State<DLNAPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
+    return SimpleScaffold(
       appBar: AppBar(
         title: const Text('投屏'),
         actions: [
@@ -158,8 +179,18 @@ class _DLNAPageState extends State<DLNAPage> {
             !_isGoogleCastSearching &&
             dlnaDevices.isEmpty &&
             castDevices.isEmpty) {
+          if (_permissionStatus case final status? when !status.isGranted) {
+            final permanentlyDenied = status.isPermanentlyDenied;
+            return HttpError(
+              errMsg: permanentlyDenied
+                  ? '局域网权限未授权，请在系统设置中允许附近的设备，返回后点击搜索'
+                  : '需要局域网权限才能搜索投屏设备',
+              btnText: permanentlyDenied ? '前往设置' : '授予权限',
+              onReload: permanentlyDenied ? openAppSettings : _onRefresh,
+            );
+          }
           return HttpError(
-            errMsg: '没有设备',
+            errMsg: _searchError ?? '没有设备',
             onReload: _onRefresh,
           );
         }
@@ -177,7 +208,27 @@ class _DLNAPageState extends State<DLNAPage> {
               ],
               _sectionHeader('DLNA'),
               if (dlnaDevices.isEmpty)
-                _emptyTile(_isSearching ? '搜索中' : '未发现设备')
+                if (_permissionStatus case final status?
+                    when !status.isGranted)
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      status.isPermanentlyDenied
+                          ? '局域网权限未授权，点击前往设置'
+                          : '需要局域网权限才能搜索 DLNA 设备',
+                    ),
+                    trailing: Text(
+                      status.isPermanentlyDenied ? '前往设置' : '授予权限',
+                      style: TextStyle(color: colorScheme.primary),
+                    ),
+                    onTap: status.isPermanentlyDenied
+                        ? openAppSettings
+                        : _onRefresh,
+                  )
+                else
+                  _emptyTile(
+                    _isSearching ? '搜索中' : (_searchError ?? '未发现设备'),
+                  )
               else
                 for (final entry in dlnaDevices.entries)
                   _dlnaTile(colorScheme, entry.key, entry.value),
@@ -305,6 +356,7 @@ class _DLNAPageState extends State<DLNAPage> {
         if (!_isCurrentReceiverSwitch(generation)) return;
         await _googleCast.disconnect();
         if (!_isCurrentReceiverSwitch(generation)) return;
+        normalizeLegacyDlnaControlUrls(device);
         await device.setUrl(url, title: _title ?? '');
         if (!_isCurrentReceiverSwitch(generation)) return;
         await device.play();
